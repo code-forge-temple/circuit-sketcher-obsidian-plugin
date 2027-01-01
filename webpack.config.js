@@ -107,6 +107,9 @@ module.exports = {
     //devtool: "inline-source-map",
     externals: {
         obsidian: "commonjs obsidian",
+        // Obsidian's own editor: its extensions only work with the very same copy
+        "@codemirror/state": "commonjs @codemirror/state",
+        "@codemirror/view": "commonjs @codemirror/view",
     },
     mode: ENVIRONMENT,
     plugins: [

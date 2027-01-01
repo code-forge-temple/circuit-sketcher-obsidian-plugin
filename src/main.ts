@@ -5,14 +5,15 @@
  *    See the LICENSE file in the project root for more information.    *
  ************************************************************************/
 
-import {TFile, addIcon} from "obsidian";
+import {Notice, TFile, addIcon} from "obsidian";
 import {CIRCUIT_VIEW_TYPE, CircuitSketcherView} from "./CircuitSketcherView";
 import {CircuitSketcherSettingTab} from './CircuitSketcherSettingTab';
 import icon from './assets/icon.svg';
-import {createIntermediaryFolders, dataUrlToUint8Array, hashPath} from "./utils/utils";
+import {createIntermediaryFolders, dataUrlToUint8Array, hashPath, reportFailure} from "./utils/utils";
 import {CREATE_FILE_COMMAND, FILE_EXTENSION, NEW_LIBRARY_CONTENT} from "./constants/constants";
 import UpgradablePlugin from "./UpgradablePlugin";
 import {CircuitSketcherEmbed, EmbedImageSource} from "./CircuitSketcherEmbed";
+import {circuitDrop} from "./circuitDrop";
 
 
 export default class CircuitSketcherPlugin extends UpgradablePlugin implements EmbedImageSource {
@@ -42,6 +43,8 @@ export default class CircuitSketcherPlugin extends UpgradablePlugin implements E
             this.register(() => embedRegistry.unregisterExtension(FILE_EXTENSION));
         }
 
+        this.registerEditorExtension(circuitDrop(this.app));
+
         // Add a command to create a new `.circuit-sketcher` file
         this.addCommand({
             id: "circuit-sketcher-create-new",
@@ -64,6 +67,26 @@ export default class CircuitSketcherPlugin extends UpgradablePlugin implements E
                         .setTitle(CREATE_FILE_COMMAND)
                         .setIcon("circuit")
                         .onClick(() => this.createNewCircuitSketcher(targetPath));
+                });
+            })
+        );
+
+        /* the other way to put a circuit in a note: as a link, without its picture. The menu of a link in a
+         * note already has a "Copy link" of Obsidian's. */
+        this.registerEvent(
+            this.app.workspace.on('file-menu', (menu, file, source) => {
+                if (!(file instanceof TFile) || file.extension !== FILE_EXTENSION || source === 'link-context-menu') return;
+
+                menu.addItem((item) => {
+                    item
+                        .setTitle("Copy link")
+                        .setIcon("lucide-link")
+                        .setSection("info")
+                        .onClick(() => {
+                            navigator.clipboard.writeText(this.app.fileManager.generateMarkdownLink(file, ""))
+                                .then(() => new Notice("Copied to your clipboard"))
+                                .catch(reportFailure("copy the circuit's link"));
+                        });
                 });
             })
         );
