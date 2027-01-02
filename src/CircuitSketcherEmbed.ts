@@ -32,8 +32,8 @@ declare module "obsidian" {
 }
 
 export type EmbedImageSource = {
-    // the url of the circuit's cached picture, fresh on every call
-    cacheImageUrl (filePath: string): string;
+    // the circuit's cached picture as it is now, at the circuit's own size; onMissing: there is none (not saved since the cache was emptied)
+    showCacheImage (img: HTMLImageElement, filePath: string, onMissing: () => void): void;
     watchEmbed (embed: CircuitSketcherEmbed): void;
     unwatchEmbed (embed: CircuitSketcherEmbed): void;
 };
@@ -62,11 +62,6 @@ export class CircuitSketcherEmbed extends Component implements Embed {
         });
         this.missingEl.hide();
 
-        // no picture yet (the circuit hasn't been saved since the cache was emptied)
-        this.imageEl.onerror = () => {
-            this.imageEl?.hide();
-            this.missingEl?.show();
-        };
         this.imageEl.onload = () => {
             this.missingEl?.hide();
             this.imageEl?.show();
@@ -83,9 +78,12 @@ export class CircuitSketcherEmbed extends Component implements Embed {
 
     // shows the picture as it is now - called again whenever the plugin saves a new one
     refresh (): void {
-        if (this.imageEl) {
-            this.imageEl.src = this.images.cacheImageUrl(this.file.path);
-        }
+        if (!this.imageEl) return;
+
+        this.images.showCacheImage(this.imageEl, this.file.path, () => {
+            this.imageEl?.hide();
+            this.missingEl?.show();
+        });
     }
 
     onunload (): void {

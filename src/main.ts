@@ -6,6 +6,7 @@
  ************************************************************************/
 
 import {Notice, TFile, addIcon} from "obsidian";
+import {CanvasManager} from "circuit-sketcher-core";
 import {CIRCUIT_VIEW_TYPE, CircuitSketcherView} from "./CircuitSketcherView";
 import {CircuitSketcherSettingTab} from './CircuitSketcherSettingTab';
 import icon from './assets/icon.svg';
@@ -111,12 +112,10 @@ export default class CircuitSketcherPlugin extends UpgradablePlugin implements E
                     href: this.app.metadataCache.fileToLinktext(file, ctx.sourcePath, true),
                     attr: {'data-href': fileName},
                 });
-                const img = link.createEl('img', {attr: {src: this.cacheImageUrl(fileName)}});
+                const img = link.createEl('img');
 
-                // no cached image yet (the circuit hasn't been saved since the cache was emptied): no broken-image icon
-                img.onerror = () => {
-                    img.hide();
-                };
+                // no broken-image icon
+                this.showCacheImage(img, fileName, () => img.hide());
 
                 embed.parentElement?.replaceChild(link, embed);
             }
@@ -169,7 +168,8 @@ export default class CircuitSketcherPlugin extends UpgradablePlugin implements E
         if (!fileName) return;
 
         const fileContent = dataUrlToUint8Array(await getFileContentAsDataUrl());
-        const cachePath = `${this.settings.cachePath}/${hashPath(fileName)}`;
+        const cachePath = this.cacheImagePath(fileName);
+        const oldCachePath = this.oldCacheImagePath(fileName);
 
         await createIntermediaryFolders(this.app.vault, cachePath);
         await this.app.vault.adapter.writeBinary(cachePath, fileContent);
@@ -177,10 +177,33 @@ export default class CircuitSketcherPlugin extends UpgradablePlugin implements E
         this.embeds.forEach((embed) => {
             if (embed.file.path === fileName) embed.refresh();
         });
+
+        if (await this.app.vault.adapter.exists(oldCachePath)) {
+            await this.app.vault.adapter.remove(oldCachePath);
+        }
     }
 
-    public cacheImageUrl (filePath: string): string {
-        return this.app.vault.adapter.getResourcePath(`${this.settings.cachePath}/${hashPath(filePath)}`);
+    private cacheImagePath (filePath: string): string {
+        return `${this.oldCacheImagePath(filePath)}@${CanvasManager.PNG_DENSITY}x`;
+    }
+
+    // up to 1.5.6, pictures had one pixel for each canvas unit
+    private oldCacheImagePath (filePath: string): string {
+        return `${this.settings.cachePath}/${hashPath(filePath)}`;
+    }
+
+    public showCacheImage (img: HTMLImageElement, filePath: string, onMissing: () => void): void {
+        const url = (path: string) => this.app.vault.adapter.getResourcePath(path);
+
+        img.onerror = () => {
+            img.onerror = onMissing;
+            img.removeAttribute("srcset");
+            img.src = url(this.oldCacheImagePath(filePath));
+        };
+
+        // next to a srcset, a src counts as its 1x image, and a 1x screen would pick it
+        img.removeAttribute("src");
+        img.srcset = `${url(this.cacheImagePath(filePath))} ${CanvasManager.PNG_DENSITY}x`;
     }
 
     public watchEmbed (embed: CircuitSketcherEmbed): void {
